@@ -27,7 +27,7 @@ io.on('connection', (socket) => {
         };
 
         messagesHistory.push(anonymousData);
-        if (messagesHistory.length > 50) messagesHistory.shift();
+        if (messagesHistory.length > 250) messagesHistory.shift();
 
         // שליחה ב-Socket לכולם חוץ מהשולח (זה כבר עובד אצלך)
         socket.broadcast.emit('receive_message', anonymousData);
