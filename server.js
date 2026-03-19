@@ -5,27 +5,32 @@ admin.initializeApp({
   credential: admin.credential.cert(serviceAccount)
 });
 
-// תיקון חשוב ל-Render: השרת חייב להאזין לפורט ש-Render מקצה לו, או ל-3000 במחשב המקומי
+// יצירת שרת HTTP בסיסי שיודע לענות ל-Cron-job
+const http = require('http');
 const PORT = process.env.PORT || 3000;
-const io = require('socket.io')(PORT, {
+
+const server = http.createServer((req, res) => {
+    // זה החלק שפותר את ה-404: כשה-Cron-job נכנס ללינק, הוא מקבל תשובה 200
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end('Server is up and running!');
+});
+
+// חיבור ה-Socket.io לשרת ה-HTTP שיצרנו
+const io = require('socket.io')(server, {
     cors: { origin: "*" }
 });
 
 let messagesHistory = []; 
 
-console.log(`Server is running on port ${PORT} - No self-notifications mode`);
+console.log(`Server is running on port ${PORT}`);
 
 io.on('connection', (socket) => {
-    // --- תפיסת ה-IP של המשתמש (עובד גם דרך השרתים של Render) ---
     const clientIp = socket.handshake.headers['x-forwarded-for'] || socket.handshake.address;
-    
-    // הדפסה ללוג כשמישהו מתחבר
     console.log(`🟢 New connection! IP: ${clientIp} | Socket ID: ${socket.id}`);
 
     socket.emit('load_history', messagesHistory);
 
     socket.on('new_message', (messageData) => {
-        // הדפסה ללוג של ההודעה יחד עם ה-IP של מי ששלח אותה!
         console.log(`💬 Message from IP ${clientIp}: "${messageData.text}"`);
 
         const anonymousData = { 
@@ -37,10 +42,8 @@ io.on('connection', (socket) => {
         messagesHistory.push(anonymousData);
         if (messagesHistory.length > 250) messagesHistory.shift();
 
-        // שליחה ב-Socket לכולם חוץ מהשולח
         socket.broadcast.emit('receive_message', anonymousData);
 
-        // שליחת התראה ל-FCM
         const fcmMessage = {
             notification: {
                 title: 'הודעה חדשה באנונימוס',
@@ -58,7 +61,11 @@ io.on('connection', (socket) => {
     });
 
     socket.on('disconnect', () => {
-        // הדפסה ללוג כשמישהו מתנתק
-        console.log(`🔴 User disconnected! IP: ${clientIp} | Socket ID: ${socket.id}`);
+        console.log(`🔴 User disconnected! IP: ${clientIp}`);
     });
+});
+
+// חשוב: השרת מאזין כאן
+server.listen(PORT, () => {
+    console.log(`Listening on ${PORT}`);
 });
