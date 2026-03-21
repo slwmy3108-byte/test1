@@ -33,20 +33,20 @@ io.on('connection', (socket) => {
     socket.on('new_message', (messageData) => {
         console.log(`💬 Message from IP ${clientIp}: "${messageData.text}"`);
 
-        const anonymousData = { 
-            text: messageData.text, 
-            userName: "Anonymous User",
-            isMe: false 
-        };
+        const messageToBroadcast = { 
+    text: messageData.text, 
+    userName: messageData.userName || "Guest", // הוספנו "Guest" כברירת מחדל ליתר ביטחון
+    isMe: false 
+};
 
-        messagesHistory.push(anonymousData);
+        messagesHistory.push(messageToBroadcast);
         if (messagesHistory.length > 250) messagesHistory.shift();
 
-        socket.broadcast.emit('receive_message', anonymousData);
+        socket.broadcast.emit('receive_message', messageToBroadcast);
 
         const fcmMessage = {
             notification: {
-                title: 'הודעה חדשה באנונימוס',
+                title: `הודעה חדשה מ-${messageData.userName}`,
                 body: messageData.text
             },
             topic: 'all_users',
