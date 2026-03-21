@@ -5,67 +5,70 @@ admin.initializeApp({
   credential: admin.credential.cert(serviceAccount)
 });
 
-// יצירת שרת HTTP בסיסי שיודע לענות ל-Cron-job
 const http = require('http');
 const PORT = process.env.PORT || 3000;
 
 const server = http.createServer((req, res) => {
-    // זה החלק שפותר את ה-404: כשה-Cron-job נכנס ללינק, הוא מקבל תשובה 200
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     res.end('Server is up and running!');
 });
 
-// חיבור ה-Socket.io לשרת ה-HTTP שיצרנו
 const io = require('socket.io')(server, {
     cors: { origin: "*" }
 });
 
 let messagesHistory = []; 
 
-console.log(`Server is running on port ${PORT}`);
-
 io.on('connection', (socket) => {
     const clientIp = socket.handshake.headers['x-forwarded-for'] || socket.handshake.address;
-    console.log(`🟢 New connection! IP: ${clientIp} | Socket ID: ${socket.id}`);
+    console.log(`🟢 New connection! IP: ${clientIp}`);
 
+    // שליחת ההיסטוריה (כולל תמונות) למשתמש החדש
     socket.emit('load_history', messagesHistory);
 
     socket.on('new_message', (messageData) => {
-        console.log(`💬 Message from IP ${clientIp}: "${messageData.text}"`);
+        const isImage = !!messageData.image; 
+        const userName = messageData.userName || "Guest";
+        
+        console.log(`💬 Message from ${userName}: ${isImage ? "[Image]" : messageData.text}`);
 
         const messageToBroadcast = { 
-    text: messageData.text, 
-    userName: messageData.userName || "Guest", // הוספנו "Guest" כברירת מחדל ליתר ביטחון
-    isMe: false 
-};
+            userName: userName,
+            isMe: false 
+        };
+
+        // הוספת התוכן המתאים (תמונה או טקסט)
+        if (isImage) {
+            messageToBroadcast.image = messageData.image;
+        } else {
+            messageToBroadcast.text = messageData.text;
+        }
 
         messagesHistory.push(messageToBroadcast);
         if (messagesHistory.length > 250) messagesHistory.shift();
 
+        // שליחה לכולם
         socket.broadcast.emit('receive_message', messageToBroadcast);
 
+        // התראה (FCM)
         const fcmMessage = {
             notification: {
-                title: `הודעה חדשה מ-${messageData.userName}`,
-                body: messageData.text
+                title: `הודעה חדשה מ-${userName}`,
+                body: isImage ? "🖼️ שלח/ה תמונה" : messageData.text
             },
             topic: 'all_users',
-            data: {
-                senderId: socket.id 
-            }
+            data: { senderId: socket.id }
         };
 
         admin.messaging().send(fcmMessage)
-            .then((response) => console.log('✅ Notification sent'))
-            .catch((error) => console.log('❌ Error sending notification:', error));
+            .catch((error) => console.log('❌ FCM Error:', error));
     });
 
     socket.on('disconnect', () => {
-        console.log(`🔴 User disconnected! IP: ${clientIp}`);
+        console.log(`🔴 User disconnected`);
     });
 });
 
-// חשוב: השרת מאזין כאן
 server.listen(PORT, () => {
     console.log(`Listening on ${PORT}`);
 });
