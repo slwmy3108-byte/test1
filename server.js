@@ -13,8 +13,10 @@ const server = http.createServer((req, res) => {
     res.end('Server is up and running!');
 });
 
+// עדכון הגדרות ה-Socket.io לקבלת קבצים גדולים יותר (תמונות)
 const io = require('socket.io')(server, {
-    cors: { origin: "*" }
+    cors: { origin: "*" },
+    maxHttpBufferSize: 1e7 // מאפשר הודעות עד גודל של 10MB (10,000,000 bytes)
 });
 
 let messagesHistory = []; 
@@ -45,9 +47,10 @@ io.on('connection', (socket) => {
         }
 
         messagesHistory.push(messageToBroadcast);
+        // שומרים רק את 250 ההודעות האחרונות כדי לא להעמיס על הזיכרון של Render
         if (messagesHistory.length > 250) messagesHistory.shift();
 
-        // שליחה לכולם
+        // שליחה לכולם (מלבד השולח)
         socket.broadcast.emit('receive_message', messageToBroadcast);
 
         // התראה (FCM)
